@@ -10,6 +10,7 @@ const MIME_BY_EXT = {
   txt: 'text/plain', gif: 'image/gif'
 };
 const mimeOf = f => f.type || MIME_BY_EXT[(f.name.split('.').pop() || '').toLowerCase()] || '';
+const activityToday=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const toB64 = f => new Promise((ok, no) => {
   const r = new FileReader();
   r.onload = () => ok(String(r.result).split(',')[1]);
@@ -42,14 +43,20 @@ function activityHtml(a, canDelete) {
   const files = a.files || [];
   const imgs = files.filter(f => f.mime.startsWith('image/'));
   const others = files.filter(f => !f.mime.startsWith('image/'));
-  return '<div class="notice"><b>' + esc(a.title) + '</b> · ' + esc(a.student_name) + ' · ' + esc(a.day) +
+  return '<div class="notice"><strong>'+ (a.kind==='weekly'?'Weekly report':'Daily activity') +'</strong><br><b>' + esc(a.title) + '</b> · ' + esc(a.student_name) + ' · ' + esc(a.day) +
     (a.description ? '<p>' + esc(a.description).replace(/\n/g, '<br>') + '</p>' : '') +
     imgs.map(f => '<img data-file="' + f.id + '" alt="' + esc(f.name) + '" style="max-width:100%;border-radius:8px;margin:6px 0;display:block">').join('') +
     others.map(f => '<button type="button" class="alt dl" data-file="' + f.id + '" data-name="' + esc(f.name) + '">📎 ' + esc(f.name) + '</button> ').join('') +
-    (canDelete ? ' <button type="button" class="alt delAct" data-id="' + a.id + '">Futa</button>' : '') + '</div>';
+    (canDelete ? ' <button type="button" class="alt delAct" data-id="' + a.id + '">Futa</button>' : '') + '<h4>Comments ('+(a.comments||[]).length+')</h4>'+ (a.comments||[]).map(c=>'<div class="report-comment"><b>'+esc(c.author_name)+' ('+esc(c.author_role)+')</b> · <small>'+esc(new Date(c.created_at).toLocaleString())+'</small><p class="report-text">'+esc(c.body)+'</p></div>').join('')+'<form class="activity-comment" data-id="'+a.id+'"><label>Comment yako<textarea name="body" rows="2" maxlength="2000" required></textarea></label><button>Tuma comment</button><p role="status"></p></form></div>';
 }
 
 function wireActivities(root, reload) {
+  root.querySelectorAll('.activity-comment').forEach(f=>f.onsubmit=async e=>{
+    e.preventDefault();const b=f.querySelector('button');b.disabled=true;
+    try{await api('/activities/'+f.dataset.id+'/comments',{method:'POST',body:JSON.stringify({body:f.elements.body.value})});await reload();}
+    catch(x){f.querySelector('[role="status"]').textContent=x.message;}
+    finally{b.disabled=false;}
+  });
   root.querySelectorAll('img[data-file]').forEach(i => fileUrl(i.dataset.file).then(u => { i.src = u; }).catch(() => {}));
   root.querySelectorAll('.dl').forEach(b => b.onclick = async () => {
     try { const a = document.createElement('a'); a.href = await fileUrl(b.dataset.file); a.download = b.dataset.name; a.click(); }
@@ -67,15 +74,16 @@ async function teacherActivities() {
   const box = document.createElement('section');
   box.className = 'card';
   el('#app').appendChild(box);
-  box.innerHTML = '<h2>Daily Activity</h2><p>Inapakia...</p>';
+  box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>Inapakia...</p>';
   try {
     const d = await api('/activities');
-    if (!d.students.length) { box.innerHTML = '<h2>Daily Activity</h2><p>Sajili mwanafunzi kwanza ili uweke activity.</p>'; return; }
-    box.innerHTML = '<h2>Daily Activity</h2><p>Weka shughuli/kazi ya mtoto. Mzazi wa mtoto huyo ataiona kwenye akaunti yake.</p>' +
+    if (!d.students.length) { box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>Sajili mwanafunzi kwanza ili uweke activity.</p>'; return; }
+    box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>Weka shughuli/kazi ya mtoto. Mzazi wa mtoto huyo ataiona kwenye akaunti yake.</p>' +
       '<form id="actForm"><select name="studentId" required>' + d.students.map(s => '<option value="' + s.id + '">' + esc(s.name) + '</option>').join('') + '</select>' +
+      '<label>Aina<select name="kind"><option value="daily">Daily activity</option><option value="weekly">Weekly report</option></select></label>'+
       '<input name="title" placeholder="Kichwa (mf. Hisabati: kujumlisha)" maxlength="200" required>' +
       '<textarea name="description" rows="3" placeholder="Maelezo"></textarea>' +
-      '<input name="day" type="date" value="' + new Date().toISOString().slice(0, 10) + '">' +
+      '<input name="day" type="date" value="' + activityToday() + '">' +
       '<label>Picha / faili (hadi 5) <input name="files" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"></label>' +
       '<button>Hifadhi activity</button></form><h3>Activity za hivi karibuni</h3>' +
       (d.activities.map(a => activityHtml(a, true)).join('') || '<p>Bado hakuna.</p>');
@@ -87,12 +95,12 @@ async function teacherActivities() {
       try {
         const files = await Promise.all([...f.elements.files.files].map(prepareFile));
         await api('/activities', { method: 'POST', body: JSON.stringify({
-          studentId: f.elements.studentId.value, title: f.elements.title.value,
+          kind:f.elements.kind.value, studentId: f.elements.studentId.value, title: f.elements.title.value,
           description: f.elements.description.value, day: f.elements.day.value, files }) });
         load();
       } catch (x) { alert(x.message); } finally { b.disabled = false; }
     };
-  } catch (x) { box.innerHTML = '<h2>Daily Activity</h2><p>' + esc(x.message) + '</p>'; }
+  } catch (x) { box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>' + esc(x.message) + '</p>'; }
 }
 
 // ---------- PARENT: view activities ----------
@@ -100,13 +108,13 @@ async function parentActivities() {
   const box = document.createElement('section');
   box.className = 'card';
   el('#app').appendChild(box);
-  box.innerHTML = '<h2>Daily Activity</h2><p>Inapakia...</p>';
+  box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>Inapakia...</p>';
   try {
     const d = await api('/parent/activities');
-    box.innerHTML = '<h2>Daily Activity</h2><p>Shughuli alizoweka mwalimu kwa mtoto wako.</p>' +
+    box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>Shughuli alizoweka mwalimu kwa mtoto wako.</p>' +
       (d.activities.map(a => activityHtml(a, false)).join('') || '<p>Hakuna activity bado.</p>');
     wireActivities(box, load);
-  } catch (x) { box.innerHTML = '<h2>Daily Activity</h2><p>' + esc(x.message) + '</p>'; }
+  } catch (x) { box.innerHTML = '<h2>Daily activities & weekly reports</h2><p>' + esc(x.message) + '</p>'; }
 }
 
 // ---------- ADMIN ----------
@@ -168,7 +176,7 @@ document.addEventListener('click', async e => {
     return post('/students/' + id + '/update', { name, school, className, teacherId });
   }
   if (act === 'stuAtt') {
-    const day = prompt('Tarehe (YYYY-MM-DD)', new Date().toISOString().slice(0, 10)); if (day === null) return;
+    const day = prompt('Tarehe (YYYY-MM-DD)', activityToday()); if (day === null) return;
     const status = prompt('Hali: present / absent / clear (futa rekodi)', 'present'); if (status === null) return;
     return post('/attendance', { studentId: id, day, status });
   }

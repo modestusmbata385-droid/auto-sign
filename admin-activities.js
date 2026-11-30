@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS activity_files(
   size INT,
   data BYTEA NOT NULL
 );
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'daily' CHECK(kind IN ('daily','weekly'));
+CREATE TABLE IF NOT EXISTS activity_comments(
+ id SERIAL PRIMARY KEY,activity_id INT NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+ author_id INT REFERENCES users(id) ON DELETE SET NULL,author_name TEXT NOT NULL,
+ author_role TEXT NOT NULL,body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 2000),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE INDEX IF NOT EXISTS activity_comments_activity_idx ON activity_comments(activity_id,id);
 CREATE INDEX IF NOT EXISTS activities_student_idx ON activities(student_id, day DESC);
 CREATE INDEX IF NOT EXISTS activity_files_activity_idx ON activity_files(activity_id);
 `;
@@ -39,8 +46,9 @@ const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 const validAmount = n => Number.isSafeInteger(Number(n)) && Number(n) > 0 && Number(n) <= 100000000;
 
 const ACTIVITY_SQL = `
-SELECT a.id, a.student_id, s.name student_name, a.title, a.description,
+SELECT a.id, a.student_id, s.name student_name, a.title, a.description, a.kind,
        to_char(a.day,'YYYY-MM-DD') AS day, a.created_at,
+       COALESCE((SELECT json_agg(json_build_object('id',c.id,'author_name',c.author_name,'author_role',c.author_role,'body',c.body,'created_at',c.created_at) ORDER BY c.id) FROM activity_comments c WHERE c.activity_id=a.id),'[]'::json) AS comments,
        COALESCE((SELECT json_agg(json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size) ORDER BY f.id)
                  FROM activity_files f WHERE f.activity_id=a.id), '[]'::json) AS files
 FROM activities a JOIN students s ON s.id=a.student_id`;
@@ -54,6 +62,18 @@ function install({ app, db, auth, q, notice, owned, fee }) {
     res.json({ activities, students });
   });
 
+  app.post('/api/activities/:id/comments', auth('teacher','parent','admin'), async(req,res)=>{
+    const id=Number(req.params.id);
+    if(!/^\d+$/.test(req.params.id)||!Number.isInteger(id)||id<1||id>2147483647)return res.status(404).json({error:'Activity haijapatikana'});
+    const a=(await q(`SELECT a.id FROM activities a JOIN students s ON s.id=a.student_id
+      WHERE a.id=$1 AND ($3='admin' OR ($3='teacher' AND s.teacher_id=$2) OR ($3='parent' AND EXISTS(SELECT 1 FROM parent_student_access x WHERE x.student_id=s.id AND x.parent_id=$2)))`,[id,req.user.id,req.user.role]))[0];
+    if(!a)return res.status(404).json({error:'Activity haijapatikana'});
+    const body=req.body?.body;
+    if(typeof body!=='string'||!body.trim()||body.trim().length>2000)return res.status(400).json({error:'Andika comment yenye herufi 1–2000'});
+    await q('INSERT INTO activity_comments(activity_id,author_id,author_name,author_role,body) SELECT $1,id,name,role,$3 FROM users WHERE id=$2',[id,req.user.id,body.trim()]);
+    res.status(201).json({ok:true});
+  });
+
   // Teacher: create activity (with optional files, base64)
   app.post('/api/activities', auth('teacher'), async (req, res) => {
     const x = req.body || {};
@@ -62,6 +82,9 @@ function install({ app, db, auth, q, notice, owned, fee }) {
     const title = String(x.title || '').trim().slice(0, 200);
     const description = String(x.description || '').trim().slice(0, 5000);
     if (!title) return res.status(400).json({ error: 'Weka kichwa cha activity' });
+    const kind=x.kind===undefined?'daily':x.kind;
+    if(!['daily','weekly'].includes(kind))return res.status(400).json({error:'Chagua Daily activity au Weekly report'});
+    if(x.day&&(!isDay(x.day)||x.day<'0001-01-01'||!Number.isFinite(Date.parse(x.day))||new Date(x.day).toISOString().slice(0,10)!==x.day))return res.status(400).json({error:'Weka tarehe sahihi'});
     const day = isDay(x.day) ? x.day : null;
     const list = Array.isArray(x.files) ? x.files : [];
     if (list.length > 5) return res.status(400).json({ error: 'Faili zisizidi 5 kwa activity moja' });
@@ -81,8 +104,8 @@ function install({ app, db, auth, q, notice, owned, fee }) {
       client = await db.connect();
       await client.query('BEGIN');
       const a = (await client.query(
-        'INSERT INTO activities(student_id,teacher_id,title,description,day) VALUES($1,$2,$3,$4,COALESCE($5::date,CURRENT_DATE)) RETURNING id',
-        [s.id, req.user.id, title, description, day])).rows[0];
+        'INSERT INTO activities(student_id,teacher_id,title,description,day,kind) VALUES($1,$2,$3,$4,COALESCE($5::date,CURRENT_DATE),$6) RETURNING id',
+        [s.id, req.user.id, title, description, day, kind])).rows[0];
       for (const f of files)
         await client.query('INSERT INTO activity_files(activity_id,name,mime,size,data) VALUES($1,$2,$3,$4,$5)', [a.id, f.name, f.type, f.buf.length, f.buf]);
       await client.query('COMMIT');

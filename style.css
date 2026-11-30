@@ -2,3 +2,6 @@
 
 textarea{width:100%;padding:11px;border:1px solid #cbd8d0;border-radius:7px;font:inherit;resize:vertical}button:disabled{opacity:.6;cursor:wait}.card{margin-bottom:16px}.studentPhoto{width:120px;height:120px;object-fit:cover;border-radius:12px}
 .online-payment{border-top:1px solid #dfeae3;margin-top:18px;padding-top:12px}.online-payment button{margin:10px 8px 0 0}.online-payment small{display:block;overflow-wrap:anywhere}.online-payment strong{display:block;margin:12px 0}
+
+.report-comment{border-left:3px solid #b8cce0;padding:8px 12px;margin:10px 0}.report-text{white-space:pre-wrap;overflow-wrap:anywhere}.activity-comment{margin-top:16px}.activity-comment label{display:block}
+[hidden]{display:none!important}
