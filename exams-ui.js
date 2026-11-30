@@ -1,7 +1,9 @@
+let stopExamAttempt=()=>{};
 const examTypes={choice:'Choose the correct answer',true_false:'True or False',matching:'Matching items',blank:'Fill in the blank',photo:'Jibu kwa picha',manual:'Jibu la mwalimu / maelezo'};
 const examState=s=>({draft:'Rasimu',submitted:'Imekusanywa · marking pending / inahakikiwa',released:'Matokeo yapo tayari',published:'Imechapishwa'}[s]||'Haijajibiwa');
 const examLines=s=>s.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
 async function examDashboard(){
+ stopExamAttempt();
  if(!['teacher','parent'].includes(user.role))return;
  const section=document.createElement('section');section.className='card exam-section';
  el('#app').append(section);
@@ -19,13 +21,13 @@ async function examDashboard(){
    home.querySelectorAll('.open-exam').forEach(b=>b.onclick=()=>{const e=data.exams[Number(b.dataset.index)];teacher?viewTeacher(e.id):viewParent(e.id,e.student_id);});
   }catch(e){home.textContent=e.message;const b=document.createElement('button');b.textContent='Jaribu tena';b.onclick=list;home.append(b);}
  }
- function heading(text){detail.innerHTML='<h3>'+esc(text)+'</h3><p class="exam-status" role="status"></p>';return detail.querySelector('.exam-status');}
+ function heading(text){stopExamAttempt();detail.innerHTML='<h3>'+esc(text)+'</h3><p class="exam-status" role="status"></p>';return detail.querySelector('.exam-status');}
  async function create(){
   const status=heading('Tengeneza mtihani');
   try{
    const d=await api('/teacher');
    if(!d.students.length){message(status,'Sajili mwanafunzi kwanza.');return;}
-   detail.innerHTML='<h3>Tengeneza mtihani</h3><form class="exam-create"><label>Jina la mtihani<input name="title" maxlength="200" required></label><label>Maelekezo<textarea name="instructions" maxlength="5000" rows="2"></textarea></label><fieldset class="exam-students"><legend>Watoto watakaofanya mtihani</legend>'+d.students.map(s=>'<label><input type="checkbox" name="studentIds" value="'+s.id+'"> '+esc(s.name)+'</label>').join('')+'</fieldset><div class="exam-builder"></div><button type="button" class="alt add-question">Ongeza swali</button><button>Hifadhi rasimu ya mtihani</button><p class="exam-status" role="status"></p></form>';
+   detail.innerHTML='<h3>Tengeneza mtihani</h3><form class="exam-create"><label>Jina la mtihani<input name="title" maxlength="200" required></label><label>Maelekezo<textarea name="instructions" maxlength="5000" rows="2"></textarea></label><label>Muda wa mtihani (dakika 1–240; acha tupu bila muda)<input name="durationMinutes" type="number" min="1" max="240"></label><label><input type="checkbox" name="antiCheat"> Washa anti-cheat: changanya maswali/chaguo, zuia copy/paste na rekodi kutoka kwenye tab</label><fieldset class="exam-students"><legend>Watoto watakaofanya mtihani</legend>'+d.students.map(s=>'<label><input type="checkbox" name="studentIds" value="'+s.id+'"> '+esc(s.name)+'</label>').join('')+'</fieldset><div class="exam-builder"></div><button type="button" class="alt add-question">Ongeza swali</button><button>Hifadhi rasimu ya mtihani</button><p class="exam-status" role="status"></p></form>';
    const form=detail.querySelector('form'),builder=form.querySelector('.exam-builder');let counter=0;
    function add(){
     if(builder.children.length>=30)return;
@@ -51,7 +53,7 @@ async function examDashboard(){
       if(type==='photo'||type==='manual')q.rubric=get('rubric').value;
       return q;
      });
-     const r=await api('/exams',{method:'POST',body:JSON.stringify({title:form.elements.title.value,instructions:form.elements.instructions.value,studentIds:[...form.querySelectorAll('[name="studentIds"]:checked')].map(v=>Number(v.value)),questions})});
+     const r=await api('/exams',{method:'POST',body:JSON.stringify({title:form.elements.title.value,instructions:form.elements.instructions.value,durationMinutes:form.elements.durationMinutes.value===""?null:Number(form.elements.durationMinutes.value),antiCheat:form.elements.antiCheat.checked,studentIds:[...form.querySelectorAll('[name="studentIds"]:checked')].map(v=>Number(v.value)),questions})});
      await list();await viewTeacher(r.id);
     });
    };
@@ -64,7 +66,7 @@ async function examDashboard(){
   const st=heading('Mtihani');
   try{
    const d=await api('/exams/'+eid),e=d.exam;
-   detail.innerHTML='<h3>'+esc(e.title)+'</h3><p>'+esc(examState(e.state))+' · Jumla '+d.maxMarks+' marks</p><p class="report-text">'+esc(e.instructions)+'</p>'+(e.state==='draft'?'<p>Hakiki maswali na majibu kabla ya kuchapisha. Mtihani uliochapishwa hautabadilishwa.</p><button class="publish-exam">Chapisha kwa watoto</button>':'')+'<details><summary>Maswali na mwongozo wa majibu</summary>'+e.questions.map((q,i)=>questionSummary(q,i,true)).join('')+'</details><h4>Majibu ya watoto</h4>'+d.students.map((s,i)=>'<div class="exam-student-row">'+esc(s.name)+' · '+esc(examState(s.state))+(s.submission_id&&s.state!=='draft'?' <button class="alt mark-submission" data-id="'+s.submission_id+'">Sahihisha / angalia matokeo</button>':'')+'</div>').join('')+'<p class="exam-status" role="status"></p><div class="exam-marking"></div>';
+   detail.innerHTML='<h3>'+esc(e.title)+'</h3><p>'+esc(examState(e.state))+' · Jumla '+d.maxMarks+' marks · '+(e.duration_minutes?e.duration_minutes+' dakika':'Bila muda')+' · Anti-cheat '+(e.anti_cheat?'ON':'OFF')+'</p><p class="report-text">'+esc(e.instructions)+'</p>'+(e.state==='draft'?'<p>Hakiki maswali na majibu kabla ya kuchapisha. Mtihani uliochapishwa hautabadilishwa.</p><button class="publish-exam">Chapisha kwa watoto</button>':'')+'<details><summary>Maswali na mwongozo wa majibu</summary>'+e.questions.map((q,i)=>questionSummary(q,i,true)).join('')+'</details><h4>Majibu ya watoto</h4>'+d.students.map((s,i)=>'<div class="exam-student-row">'+esc(s.name)+' · '+esc(examState(s.state))+(s.submission_id&&s.state!=='draft'?' <button class="alt mark-submission" data-id="'+s.submission_id+'">Sahihisha / angalia matokeo</button>':'')+'</div>').join('')+'<p class="exam-status" role="status"></p><div class="exam-marking"></div>';
    const status=detail.querySelector('.exam-status'),publish=detail.querySelector('.publish-exam');
    if(publish)publish.onclick=()=>action(publish,status,async()=>{await api('/exams/'+eid+'/publish',{method:'POST'});await list();await viewTeacher(eid);});
    detail.querySelectorAll('.mark-submission').forEach(b=>b.onclick=()=>review(b.dataset.id,eid));
@@ -79,6 +81,7 @@ async function examDashboard(){
   try{
    const d=await api('/exam-submissions/'+sid),s=d.submission,locked=s.state==='released';
    host.innerHTML='<h3>Majibu: '+esc(s.student_name)+'</h3><p>'+esc(examState(s.state))+' · Jumla '+d.maxMarks+' marks</p><form class="exam-mark-form">'+s.questions.map((q,i)=>{const m=s.marking.find(m=>m.questionId===q.id);return '<fieldset class="exam-mark-question" data-q="'+q.id+'">'+questionSummary(q,i,true)+answerHtml(q,s.answers[q.id])+'<p>'+esc(m.status==='pending'?'Marking pending':m.status==='auto'?'Automatic marking':m.status==='ai'?'AI marks · hakiki kabla ya kutuma':'Mwalimu')+'</p>'+(m.transcription?'<p>AI ilisoma: '+esc(m.transcription)+'</p>':'')+(m.contextIds?.length?'<p>Rejea za daily activity: '+m.contextIds.map(v=>esc(v)).join(', ')+'</p>':'')+'<label>Marks (acha tupu kama pending)<input class="mark-score" type="number" step="0.01" min="0" max="'+q.marks+'" value="'+(m.score===null?'':m.score)+'" '+(locked?'disabled':'')+'></label><label>Maoni<textarea class="mark-feedback" maxlength="3000" '+(locked?'disabled':'')+'>'+esc(m.feedback||'')+'</textarea></label>'+(!locked&&q.type==='photo'&&!q.requiresTeacher&&m.status==='pending'?'<button type="button" class="alt analyse-answer" data-q="'+q.id+'" '+(!d.aiEnabled?'disabled':'')+'>Chambua picha kwa AI</button>':'')+'</fieldset>';}).join('')+'<label>Maoni ya mwalimu kwa mtihani<textarea name="feedback" maxlength="5000" '+(locked?'disabled':'')+'>'+esc(s.teacher_feedback)+'</textarea></label>'+(locked?'<p>Matokeo yametumwa kwa mzazi.</p>':'<p>AI ikitumika, picha na maandishi ya jibu, swali, mwongozo na daily activities 10 za hivi karibuni za mtoto huyu hutumwa OpenAI kwa analysis. Matokeo hutumwa kwa mzazi baada ya uhakiki wako.</p>'+(!d.aiEnabled?'<p>AI haijaunganishwa. Weka marks mwenyewe au acha marking pending.</p>':'')+'<button type="submit">Hifadhi marking</button><button type="button" class="release-results">Tuma matokeo kwa mzazi</button>')+'<p class="exam-status" role="status"></p></form>';
+   const evidence=document.createElement('div');evidence.className='exam-integrity';evidence.innerHTML='<h4>Rekodi za mtihani</h4><p>'+(s.timed_out?'Muda uliisha; majibu yaliyohifadhiwa yalikusanywa automatic.':'')+'</p><p>Matukio ya anti-cheat: '+(s.integrity_events||[]).length+'. Hizi ni ishara za kuhakiki, si uthibitisho wa udanganyifu.</p><details><summary>Angalia matukio</summary>'+ (s.integrity_events||[]).map(v=>'<p>'+esc(v.type)+' · '+esc(new Date(v.at).toLocaleString())+'</p>').join('')+'</details>';host.prepend(evidence);
    if(locked)return;
    const form=host.querySelector('form'),status=form.querySelector('.exam-status');
    function payload(release=false){return {release,feedback:form.elements.feedback.value,marking:[...form.querySelectorAll('.exam-mark-question')].map(box=>({questionId:box.dataset.q,score:box.querySelector('.mark-score').value===''?null:Number(box.querySelector('.mark-score').value),feedback:box.querySelector('.mark-feedback').value}))};}
@@ -92,11 +95,15 @@ async function examDashboard(){
   const st=heading('Mtihani wa mtoto');
   try{
    const d=await api('/parent/exams/'+eid+'/students/'+studentId),e=d.exam,s=d.submission,locked=s&&s.state!=='draft',released=s?.state==='released',as=s?.answers||{};
+   if((e.durationMinutes||e.antiCheat)&&!s?.started_at){
+    detail.innerHTML='<h3>'+esc(e.title)+'</h3><p>'+e.questionCount+' maswali · '+e.durationMinutes+' dakika</p><p class="report-text">'+esc(e.instructions)+'</p><p>Muda unaanza ukibonyeza Anza mtihani. Ku-refresh au kutoka kwenye ukurasa hakuanzi muda upya. Majibu yaliyohifadhiwa yatakusanywa automatic muda ukiisha.</p>'+(e.antiCheat?'<p>Anti-cheat imewashwa: kutoka kwenye tab/kubadili window kunarekodiwa, copy/paste inazuiwa na maswali/chaguo yanachanganywa. Hakuna kamera au kurekodi screen.</p>':'')+'<button class="start-exam">Anza mtihani</button><p class="exam-status" role="status"></p>';
+    const b=detail.querySelector('.start-exam');b.onclick=()=>action(b,detail.querySelector('.exam-status'),async()=>{await api('/parent/exams/'+eid+'/students/'+studentId+'/start',{method:'POST'});await viewParent(eid,studentId);});return;
+   }
    detail.innerHTML='<h3>'+esc(e.title)+'</h3><p>Jumla '+d.maxMarks+' marks · '+esc(examState(s?.state))+'</p><p class="report-text">'+esc(e.instructions)+'</p>'+(released?'<h3>Marks: '+Math.round(s.score*100)/100+' / '+d.maxMarks+'</h3><p class="report-text">'+esc(s.teacher_feedback)+'</p>':'')+'<form class="exam-answer-form">'+e.questions.map((q,i)=>{
     const a=as[q.id];let input='';
     if(locked)input=answerHtml(q,a);
     else if(q.type==='choice'||q.type==='true_false'){
-     const opts=q.type==='choice'?q.options:['True','False'];input=opts.map((v,j)=>'<label class="exam-radio"><input type="radio" name="q'+q.id+'" value="'+j+'" '+((q.type==='choice'?a===j:typeof a==='boolean'&&a===(j===0))?'checked':'')+'> '+esc(v)+'</label>').join('');
+     const opts=q.type==='choice'?(q.choiceOrder||q.options.map((_,i)=>i)).map(j=>({v:q.options[j],j})):[{v:'True',j:0},{v:'False',j:1}];input=opts.map(({v,j})=>'<label class="exam-radio"><input type="radio" name="q'+q.id+'" value="'+j+'" '+((q.type==='choice'?a===j:typeof a==='boolean'&&a===(j===0))?'checked':'')+'> '+esc(v)+'</label>').join('');
     }else if(q.type==='matching')input=q.left.map((l,j)=>'<label>'+esc(l)+'<select name="q'+q.id+'_'+j+'"><option value="">Chagua jibu</option>'+q.options.map((o,k)=>'<option value="'+k+'" '+(a?.[j]===k?'selected':'')+'>'+esc(o)+'</option>').join('')+'</select></label>').join('');
     else if(q.type==='photo')input='<label>Piga / pakia picha ya jibu (hadi 2 MB)<input name="image'+q.id+'" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>'+(a?.image&&safePhoto(a.image)?'<p>Picha iliyohifadhiwa:</p><img class="exam-answer-photo" src="'+a.image+'" alt="Picha iliyohifadhiwa"><label><input type="checkbox" name="remove'+q.id+'"> Ondoa picha hii</label>':'')+'<label>Maelezo ya jibu<textarea name="q'+q.id+'" maxlength="5000">'+esc(a?.text||'')+'</textarea></label>';
     else input='<label>Jibu lako<textarea name="q'+q.id+'" maxlength="5000" rows="'+(q.type==='blank'?'1':'4')+'">'+esc(a||'')+'</textarea></label>';
@@ -116,12 +123,25 @@ async function examDashboard(){
      }else result[q.id]=form.elements['q'+q.id].value;
     }return result;
    }
-   let saving=false;
-   async function send(final){
-    if(saving)return;if(final&&!confirm('Kusanya mtihani sasa? Baada ya kukusanya huwezi kubadilisha majibu.'))return;
+   let saving=false,stopped=false,debounce,ticker;
+   const serverAt=Date.parse(d.serverNow),perfAt=performance.now();
+   const remaining=()=>s?.expires_at?Math.max(0,Date.parse(s.expires_at)-(serverAt+performance.now()-perfAt)):Infinity;
+   const timer=document.createElement('div');timer.className='exam-timer';timer.setAttribute('role','timer');timer.setAttribute('aria-label','Muda uliobaki');form.prepend(timer);
+   const warning=document.createElement('p');warning.className='exam-integrity-warning';warning.setAttribute('role','status');form.prepend(warning);
+   async function event(type){if(stopped||!form.isConnected||!e.antiCheat)return;warning.textContent='Anti-cheat: tukio limerekodiwa kwa mwalimu. Endelea kujibu hapa.';try{await api('/parent/exams/'+eid+'/students/'+studentId+'/integrity',{method:'POST',body:JSON.stringify({type})});}catch{warning.textContent='Tukio halijatumwa; hakikisha una intaneti.';}}
+   const hidden=()=>{if(document.hidden)event('tab_hidden');};const blurred=()=>event('window_blur');
+   const clipboard=ev=>{ev.preventDefault();event(ev.type==='paste'?'paste_blocked':ev.type==='copy'||ev.type==='cut'?'copy_blocked':'context_menu');};
+   if(e.antiCheat){document.addEventListener('visibilitychange',hidden);window.addEventListener('blur',blurred);for(const t of ['copy','cut','paste','contextmenu'])form.addEventListener(t,clipboard);warning.textContent='Anti-cheat imewashwa. Kubadili tab/window kunarekodiwa; copy/paste imezuiwa.';}
+   const changed=()=>{clearTimeout(debounce);debounce=setTimeout(()=>send(false,true),700);};
+   form.addEventListener('input',changed);form.addEventListener('change',changed);
+   stopExamAttempt=()=>{stopped=true;clearTimeout(debounce);clearInterval(ticker);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('blur',blurred);form.removeEventListener('input',changed);form.removeEventListener('change',changed);for(const t of ['copy','cut','paste','contextmenu'])form.removeEventListener(t,clipboard);};
+   async function tick(){if(!form.isConnected||user?.role!=='parent'){stopExamAttempt();return;}const left=remaining();if(left===Infinity){timer.textContent='Bila muda';return;}const seconds=Math.ceil(left/1000);timer.textContent='Muda uliobaki: '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');if(left<=0){form.querySelectorAll('input,textarea,select').forEach(n=>n.disabled=true);if(!saving){saving=true;try{const r=await api('/parent/exams/'+eid+'/students/'+studentId+'/timeout',{method:'POST'});if(r.state!=='draft'){await list();await viewParent(eid,studentId);message(detail.querySelector('.exam-status'),'Muda umeisha. Majibu yaliyohifadhiwa yamekusanywa automatic.');}}catch{message(status,'Muda umeisha. Inasubiri mtandao ili kuthibitisha majibu yaliyokusanywa.');}finally{saving=false;}}}}
+   ticker=setInterval(tick,500);tick();
+   async function send(final,automatic=false){
+    if(stopped)return;if(saving){if(automatic&&!final)debounce=setTimeout(()=>send(false,true),700);return;}if(final&&!automatic&&!confirm('Kusanya mtihani sasa? Baada ya kukusanya huwezi kubadilisha majibu.'))return;
     saving=true;const buttons=[...form.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
-    try{message(status,'Inahifadhi majibu…');const answers=await collect();await api('/parent/exams/'+eid+'/students/'+studentId+'/save',{method:'POST',body:JSON.stringify({answers,submit:final})});await list();await viewParent(eid,studentId);message(detail.querySelector('.exam-status'),final?'Majibu yamekusanywa.':'Rasimu imehifadhiwa. Unaweza kuendelea baadaye.');}
-    catch(e){message(status,e.message);}finally{saving=false;buttons.forEach(b=>b.disabled=false);}
+    try{message(status,'Inahifadhi majibu…');const answers=await collect();const saved=await api('/parent/exams/'+eid+'/students/'+studentId+'/save',{method:'POST',body:JSON.stringify({answers,submit:final})});if(automatic&&!final&&saved.state==='draft'){message(status,'Rasimu imehifadhiwa automatic.');return;}await list();await viewParent(eid,studentId);message(detail.querySelector('.exam-status'),saved.timedOut?'Muda umeisha. Majibu yaliyohifadhiwa yamekusanywa automatic.':final?'Majibu yamekusanywa.':'Rasimu imehifadhiwa. Unaweza kuendelea baadaye.');}
+    catch(err){if(automatic&&!final&&!stopped)debounce=setTimeout(()=>send(false,true),3000);message(status,remaining()<=0?'Muda umeisha. Inajaribu kuunganisha ili kuthibitisha majibu yaliyokusanywa.':err.message);}finally{saving=false;buttons.forEach(b=>b.disabled=false);}
    }
    form.querySelector('.save-answers').onclick=()=>send(false);form.onsubmit=ev=>{ev.preventDefault();send(true);};
   }catch(e){message(st,e.message);}

@@ -11,6 +11,12 @@ Automatic marking runs on the server on submission:
 - Matching: proportional credit for correct pairs, rounded to two decimal places.
 - Photo, manual, or any question marked as requiring the teacher: marking pending.
 
+## Exam time and anti-cheat
+
+At creation the teacher may set a duration of 1–240 minutes or leave it untimed. Students see the duration before pressing **Anza mtihani**; timed exam questions are hidden until that start. The server stores the start and deadline once for each child, shared across all parent accounts. Reloading, reopening, or changing the device clock does not restart the timer. Answers autosave after input. A visible countdown locks the form at expiry. The server submits the last saved answers at the deadline and rejects late replacements. If the device is offline, unsaved changes cannot be recovered; the parent should watch the save status. A server worker checks expired attempts every 15 seconds, and expiry is also checked when exams are opened.
+
+Optional anti-cheat gives each child a stable shuffled question and multiple-choice order, blocks copy/cut/paste/context menu inside the answer form, and records tab hiding, window blur and blocked actions with server timestamps. It requires the start step even for untimed exams. The teacher can view the records alongside submitted answers. Only event types and timestamps are recorded, with throttling and a 500-event cap; no camera, screen recording, clipboard text or browsing history is collected. Browser events may reflect legitimate interruptions, and clients can bypass browser checks. They are review signals, never proof of cheating or automatic grade deductions.
+
 Teachers can review and correct every mark, save pending marking, add feedback, and release results only after every question has a score. Released results are locked. A notification appears in linked parent accounts. Uploaded answer photos are restricted to JPEG/PNG/WebP, 2 MB per question, approximately 5 MB total per submission; photos and answers are available only to the owning teacher and linked parents.
 
 ## Optional photo analysis
