@@ -1,5 +1,7 @@
 # AUTO SIGN — Render + PostgreSQL
 
+Online exams support automatic marking, teacher review, answer photos, and optional AI photo analysis. See [exam setup and workflow](EXAMS.md).
+
 The app now stores users, students, attendance, payments, and notifications in PostgreSQL.
 
 ClickPesa collection and automatic Airtel payouts are deployed and enabled, with both provider fees charged to the parent. AUTO SIGN uses its own application/key and callbacks. The required payout preview needs sufficient merchant balance; a full live payment/payout remains untested. See [ClickPesa setup](CLICKPESA.md).
